@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pathnav"
+version = "0.2.0"
+description = "Path-Conditioned Recurrent RL Local Navigation in MuJoCo"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "gymnasium>=1.0",
+    "mujoco>=3.0",
+    "numpy>=1.26",
+    "torch>=2.0",
+]
+
+[project.scripts]
+pathnav = "pathnav.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["pathnav*"]
+
+[tool.setuptools.package-data]
+pathnav = ["assets/*.xml"]
