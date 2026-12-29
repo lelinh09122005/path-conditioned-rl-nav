@@ -49,6 +49,27 @@ def render_overlay(viewer, env, trail, waypoint_idx):
         scene.ngeom += 1
 
 
+def polyline_distance_stats(points, polyline):
+    """Return (mean, max) Euclidean distance from points (N, 2) to polyline (M, 2)."""
+    pts = np.asarray(points, dtype=np.float64)
+    poly = np.asarray(polyline, dtype=np.float64)
+    if len(pts) == 0 or len(poly) == 0:
+        return 0.0, 0.0
+    if len(poly) == 1:
+        d = np.linalg.norm(pts - poly[0], axis=1)
+        return float(d.mean()), float(d.max())
+    a = poly[:-1]
+    seg = np.diff(poly, axis=0)
+    len2 = np.sum(seg * seg, axis=1)
+    offset = pts[:, None, :] - a[None, :, :]
+    dot = np.sum(offset * seg[None, :, :], axis=2)
+    u = np.divide(dot, len2[None, :], out=np.zeros_like(dot), where=len2[None, :] > 1e-12)
+    u = np.clip(u, 0.0, 1.0)
+    proj = a[None, :, :] + u[:, :, None] * seg[None, :, :]
+    min_dists = np.linalg.norm(pts[:, None, :] - proj, axis=2).min(axis=1)
+    return float(min_dists.mean()), float(min_dists.max())
+
+
 def configure_camera(viewer, model, camera_name):
     if camera_name == "free":
         viewer.cam.type = mujoco.mjtCamera.mjCAMERA_FREE
@@ -78,7 +99,8 @@ def evaluate_episode(model, env, obs, *, deterministic=True, viewer=None,
     progress = env.reward_fn.progress
     arc_fraction = env.reward_fn.arc_fraction
     waypoints = 0
-    opt_len = path_length(env.base)
+    ref_len = float(path_length(env.path))
+    opt_len = float(path_length(env.base))
     reason = "closed"
 
     while viewer is None or viewer.is_running():
@@ -136,6 +158,12 @@ def evaluate_episode(model, env, obs, *, deterministic=True, viewer=None,
         cv2.destroyAllWindows()
 
     won = int(reason == "goal")
+    trail_arr = np.asarray(trail, dtype=np.float64)
+    mean_dev_ref, max_dev_ref = polyline_distance_stats(trail_arr, env.path)
+    mean_dev_opt, max_dev_opt = polyline_distance_stats(trail_arr, env.base)
+    ratio_vs_ref = travel / max(ref_len, 1e-8)
+    ratio_vs_opt = travel / max(opt_len, 1e-8)
+    shortcut_gain = (ref_len - travel) / max(ref_len, 1e-8)
     return {
         "reason": reason,
         "success": won,
@@ -143,7 +171,15 @@ def evaluate_episode(model, env, obs, *, deterministic=True, viewer=None,
         "steps": env.steps,
         "distance": distance,
         "travel": travel,
+        "ref_len": ref_len,
         "opt_len": opt_len,
+        "ratio_vs_ref": ratio_vs_ref,
+        "ratio_vs_opt": ratio_vs_opt,
+        "shortcut_gain": shortcut_gain,
+        "mean_dev_ref": mean_dev_ref,
+        "max_dev_ref": max_dev_ref,
+        "mean_dev_opt": mean_dev_opt,
+        "max_dev_opt": max_dev_opt,
         "progress": progress,
         "arc_fraction": arc_fraction,
         "waypoints": waypoints,
@@ -171,6 +207,8 @@ def evaluate_mode_seeds(model_state, privileged_dim, reward_config, mode, seeds)
                 res["steps"], res["return"], res["collisions"], res["distance"],
                 res["progress"], res["arc_fraction"],
                 res["turns"], res["waypoints"], res["yaw_sat"],
+                res["travel"], res["ref_len"], res["opt_len"],
+                res["mean_dev_ref"], res["mean_dev_opt"],
             ])
     finally:
         env.close()

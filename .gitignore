@@ -10,6 +10,10 @@ dist/
 .venv*/
 venv/
 
-# Training artifacts (checkpoints can be large)
+# Paper & reference attachments (keep locally, exclude from GitHub)
+paper/
+khung_xe.jpg
+
+# Training checkpoints (large binary weights)
 runs/**/STOP
 *.pt

@@ -60,12 +60,14 @@ Tạo tệp trống `STOP` trong thư mục run để dừng an toàn có lưu c
 # Chạy hiển thị MuJoCo + ảnh độ sâu trên cả 4 chế độ
 .\.venv-pathnav\Scripts\python.exe -m pathnav eval --checkpoint runs\ppo_v2\ppo_best.pt --modes astar detour noisy mixed --seeds 20001 20002 --depth
 
-# Đánh giá headless trên 25 seed mới (100 lượt)
-.\.venv-pathnav\Scripts\python.exe -m pathnav eval --checkpoint runs\ppo_v2\ppo_best.pt --headless --modes astar detour noisy mixed --seed-range 20001 20025 --log-every 0
+# Đánh giá headless trên 25 seed mới (100 lượt) và xuất CSV so sánh đường đi (vs Ref & A*)
+.\.venv-pathnav\Scripts\python.exe -m pathnav eval --checkpoint runs\ppo_v2\ppo_best.pt --headless --modes astar detour noisy mixed --seed-range 20001 20025 --log-every 0 --csv-out runs\ppo_v2\path_comparison.csv
 
 # Kiểm tra khi thiếu đầu vào đường đi (ablation)
 .\.venv-pathnav\Scripts\python.exe -m pathnav eval --checkpoint runs\ppo_v2\ppo_best.pt --headless --zero-path --seed-range 20001 20010 --log-every 0
 ```
+
+Xem báo cáo tổng hợp chi tiết đánh giá quỹ đạo của Agent so với đường đầu vào và đường A* tại [runs/ppo_v2/path_comparison.md](runs/ppo_v2/path_comparison.md).
 
 ### 4. Tổng hợp log huấn luyện
 ```powershell

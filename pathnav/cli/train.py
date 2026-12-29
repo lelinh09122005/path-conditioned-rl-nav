@@ -94,6 +94,7 @@ def train(folder, iterations, resume=None, reward_config=RewardConfig(), ppo_con
                 "iteration", "mode", "seed", "success", "spl", "steps", "return",
                 "collision_steps", "distance", "path_progress", "arc_fraction",
                 "abs_turns", "intermediate_waypoints", "yaw_saturation",
+                "travel", "ref_len", "opt_len", "mean_dev_ref", "mean_dev_opt",
             ])
             first = trainer.updates + 1
             while trainer.updates < iterations:

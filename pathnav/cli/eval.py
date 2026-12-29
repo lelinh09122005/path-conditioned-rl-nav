@@ -1,5 +1,6 @@
 import argparse
 from contextlib import ExitStack
+import csv
 from pathlib import Path
 import statistics
 
@@ -31,6 +32,7 @@ def main(argv=None):
     parser.add_argument("--zero-path", action="store_true", help="Xóa đầu vào path (kiểm tra ablation)")
     parser.add_argument("--zero-depth", action="store_true", help="Xóa đầu vào depth (kiểm tra ablation)")
     parser.add_argument("--log-every", type=int, default=20, help="In log sau mỗi N bước (0 để tắt)")
+    parser.add_argument("--csv-out", type=Path, help="Xuất kết quả chi tiết từng lượt ra tệp CSV")
     args = parser.parse_args(argv)
 
     if not args.checkpoint.is_file():
@@ -86,30 +88,64 @@ def main(argv=None):
                 comp_str = ", ".join(f"{k}={v:+.2f}" for k, v in res["components"].items())
                 print(
                     f"Kết quả: end={res['reason']} steps={res['steps']} dist={res['distance']:.2f}m "
-                    f"SPL={res['spl']:.3f} wp={res['waypoints']} col={res['collisions']} "
+                    f"SPL={res['spl']:.3f} travel={res['travel']:.2f}m ref={res['ref_len']:.2f}m "
+                    f"A*={res['opt_len']:.2f}m dev_ref={res['mean_dev_ref']:.2f}m "
+                    f"dev_A*={res['mean_dev_opt']:.2f}m col={res['collisions']} "
                     f"turns={res['turns']:.2f} return={res['return']:+.2f}\n  Chi tiết reward: {comp_str}"
                 )
                 if res["reason"] == "closed":
                     return
 
+    if args.csv_out is not None and results:
+        args.csv_out.parent.mkdir(parents=True, exist_ok=True)
+        fields = [
+            "mode", "seed", "success", "spl", "steps", "distance",
+            "travel", "ref_len", "opt_len", "ratio_vs_ref", "ratio_vs_opt",
+            "shortcut_gain", "mean_dev_ref", "max_dev_ref",
+            "mean_dev_opt", "max_dev_opt", "collisions", "turns", "yaw_sat", "return",
+        ]
+        with args.csv_out.open("w", newline="") as f:
+            writer = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
+            writer.writeheader()
+            writer.writerows(results)
+
     if len(results) > 1:
         n = len(results)
         sr = sum(r["success"] for r in results) / n
         spl = sum(r["spl"] for r in results) / n
+        won = [r for r in results if r["success"]]
         print(
             f"\n=== Tổng hợp {n} lượt: SR={sr:.1%} | SPL={spl:.3f} | "
             f"dist={statistics.mean(r['distance'] for r in results):.2f}m | "
+            f"travel={statistics.mean(r['travel'] for r in results):.2f}m | "
+            f"ref={statistics.mean(r['ref_len'] for r in results):.2f}m | "
+            f"A*={statistics.mean(r['opt_len'] for r in results):.2f}m | "
             f"col={statistics.mean(r['collisions'] for r in results):.2f} | "
             f"turns={statistics.mean(r['turns'] for r in results):.2f} | "
             f"return={statistics.mean(r['return'] for r in results):+.2f} ==="
         )
+        if won:
+            print(
+                f"  Lượt về đích ({len(won)}/{n}): "
+                f"travel/ref={statistics.mean(r['ratio_vs_ref'] for r in won):.3f} | "
+                f"travel/A*={statistics.mean(r['ratio_vs_opt'] for r in won):.3f} | "
+                f"shortcut_gain={statistics.mean(r['shortcut_gain'] for r in won):+.1%} | "
+                f"dev_ref={statistics.mean(r['mean_dev_ref'] for r in won):.2f}m | "
+                f"dev_A*={statistics.mean(r['mean_dev_opt'] for r in won):.2f}m"
+            )
         for mode in args.modes:
             sub = [r for r in results if r["mode"] == mode]
+            sub_won = [r for r in sub if r["success"]]
+            ratio_ref = statistics.mean(r["ratio_vs_ref"] for r in sub_won) if sub_won else float("nan")
+            ratio_opt = statistics.mean(r["ratio_vs_opt"] for r in sub_won) if sub_won else float("nan")
+            dev_ref = statistics.mean(r["mean_dev_ref"] for r in sub_won) if sub_won else float("nan")
+            dev_opt = statistics.mean(r["mean_dev_opt"] for r in sub_won) if sub_won else float("nan")
             print(
                 f"  {mode:6s} ({len(sub):2d}): SR={sum(r['success'] for r in sub)/len(sub):5.1%} "
                 f"SPL={sum(r['spl'] for r in sub)/len(sub):.3f} "
-                f"col={statistics.mean(r['collisions'] for r in sub):4.2f} "
-                f"dist={statistics.mean(r['distance'] for r in sub):4.2f}m"
+                f"travel/ref={ratio_ref:.3f} travel/A*={ratio_opt:.3f} "
+                f"dev_ref={dev_ref:.2f}m dev_A*={dev_opt:.2f}m "
+                f"col={statistics.mean(r['collisions'] for r in sub):4.2f}"
             )
 
 
